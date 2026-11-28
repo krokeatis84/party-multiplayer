@@ -76,6 +76,11 @@ const CATEGORIES = {
     { text: 'Ποιο ζώο της θάλασσας είναι αυτό;', pic: '🐙', opts: ['Καλαμάρι', 'Χταπόδι', 'Μέδουσα', 'Αστερίας'], ok: 1 },
     { text: 'Ποιο ζώο είναι αυτό;', pic: '🦒', opts: ['Καμηλοπάρδαλη', 'Ζέβρα', 'Λάμα', 'Άλογο'], ok: 0 },
   ] },
+  hangman: { name: '🔤 Κρεμάλα', type: 'hangman', rounds: 8, ms: 30000, words: [
+    'ΜΗΛΟ', 'ΣΠΙΤΙ', 'ΓΑΤΑ', 'ΣΚΥΛΟΣ', 'ΗΛΙΟΣ', 'ΝΕΡΟ', 'ΨΑΡΙ', 'ΜΠΑΛΑ',
+    'ΔΕΝΤΡΟ', 'ΠΟΡΤΑ', 'ΒΙΒΛΙΟ', 'ΣΧΟΛΕΙΟ', 'ΠΑΓΩΤΟ', 'ΚΑΡΟΤΟ', 'ΛΟΥΛΟΥΔΙ',
+    'ΠΟΔΗΛΑΤΟ', 'ΘΑΛΑΣΣΑ', 'ΟΥΡΑΝΟΣ', 'ΚΑΡΕΚΛΑ', 'ΤΡΑΠΕΖΙ'
+  ] },
 };
 const ROUNDS = 10;
 const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
@@ -101,19 +106,28 @@ function push(room) {
   const list = [...room.players.values()];
   const ranked = [...list].sort((a, b) => b.score - a.score);
   const q = room.qs[room.q];
-  const ms = room.state === 'question' ? Math.max(0, room.deadline - Date.now()) : 0;
+  const isHangman = room.gameType === 'hangman';
+  const ms = ['question', 'hangman'].includes(room.state) ? Math.max(0, room.deadline - Date.now()) : 0;
   const pub = q && { text: q.text, opts: q.opts, pic: q.pic, svg: q.svg };
-  const base = { state: room.state, n: room.q + 1, total: room.qs.length || ROUNDS, cat: room.cat, kids: !!CATEGORIES[room.cat].kids, dur: room.ms,
-                 cats: Object.entries(CATEGORIES).map(([id, c]) => ({ id, name: c.name })), ms, q: pub,
-                 correct: room.state === 'reveal' ? q.ok : null };
+  const hangman = isHangman ? {
+    mask: room.word.split('').map(ch => room.guessed.has(ch) ? ch : '_'),
+    guessed: [...room.guessed], wrong: room.wrong, maxWrong: 6,
+    answer: room.state === 'hangman-reveal' ? room.word : null,
+    solved: room.state === 'hangman-reveal' ? !!room.solved : null
+  } : null;
+  const base = { state: room.state, gameType: room.gameType || 'quiz',
+    n: room.q + 1, total: isHangman ? room.words.length : (room.qs.length || ROUNDS), cat: room.cat,
+    kids: !!CATEGORIES[room.cat].kids, dur: room.ms,
+    cats: Object.entries(CATEGORIES).map(([id, c]) => ({ id, name: c.name })),
+    ms, q: pub, hangman, correct: room.state === 'reveal' ? q?.ok : null };
   const displayMessage = { t: 'h', code: room.code, ...base,
     displays: room.displays.size,
     players: ranked.map(p => ({ name: p.name, score: p.score, gain: p.gain, answered: p.ans !== null })) };
   room.displays.forEach(display => send(display, displayMessage));
   list.forEach((p, i) => send(p.ws, { t: 'p', ...base, name: p.name, score: p.score, gain: p.gain,
-    leader: p === list[0], answered: p.ans !== null, ok: p.ans === q?.ok, rank: ranked.indexOf(p) + 1 }));
+    leader: p === list[0], answered: p.ans !== null, ok: p.ans === q?.ok,
+    rank: ranked.indexOf(p) + 1, feedback: p.feedback || null }));
 }
-
 function nextQuestion(room) {
   room.q++;
   if (room.q >= room.qs.length) { room.state = 'end'; return push(room); }
@@ -137,13 +151,59 @@ function reveal(room) {
   room.timer = setTimeout(() => nextQuestion(room), REVEAL_MS);
 }
 
+
+function nextHangmanWord(room) {
+  room.q++;
+  if (room.q >= room.words.length) { room.state = 'end'; return push(room); }
+  room.state = 'hangman';
+  room.word = room.words[room.q];
+  room.guessed = new Set();
+  room.wrong = 0;
+  room.lastGuesser = null;
+  room.deadline = Date.now() + room.ms;
+  room.players.forEach(p => { p.ans = null; p.gain = 0; p.feedback = null; });
+  room.timer = setTimeout(() => finishHangmanWord(room, false), room.ms);
+  push(room);
+}
+function finishHangmanWord(room, solved) {
+  if (room.state !== 'hangman') return;
+  clearTimeout(room.timer);
+  room.state = 'hangman-reveal';
+  room.solved = solved;
+  if (solved && room.lastGuesser) {
+    const p = room.players.get(room.lastGuesser);
+    if (p) { p.gain += 300; p.score += 300; }
+  }
+  push(room);
+  room.timer = setTimeout(() => nextHangmanWord(room), REVEAL_MS);
+}
+function guessHangman(room, id, rawLetter) {
+  if (room.state !== 'hangman') return;
+  const p = room.players.get(id);
+  if (!p) return;
+  const letter = String(rawLetter || '').toLocaleUpperCase('el-GR').trim();
+  if (!/^[Α-ΩΆΈΉΊΌΎΏ]$/.test(letter) || room.guessed.has(letter)) return;
+  room.guessed.add(letter);
+  const ok = room.word.includes(letter);
+  p.feedbackSeq = (p.feedbackSeq || 0) + 1;
+  p.feedback = { id: p.feedbackSeq, ok, letter };
+  if (ok) {
+    p.gain = 100; p.score += 100; room.lastGuesser = id;
+    if ([...room.word].every(ch => room.guessed.has(ch))) return finishHangmanWord(room, true);
+  } else {
+    p.gain = 0; room.wrong++;
+    if (room.wrong >= 6) return finishHangmanWord(room, false);
+  }
+  push(room);
+}
+
 wss.on('connection', ws => {
   let room = null, id = null, isHost = false;
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === 'host') {
       const code = newCode();
-      room = rooms[code] = { code, displays: new Set([ws]), players: new Map(), state: 'lobby', q: -1, cat: 'general', qs: [], ms: DEFAULT_MS };
+      room = rooms[code] = { code, displays: new Set([ws]), players: new Map(), state: 'lobby', q: -1, cat: 'general', qs: [], ms: DEFAULT_MS, gameType: 'quiz' };
       isHost = true; push(room);
     } else if (m.t === 'display-join') {
       const r = rooms[String(m.code || '').trim()];
@@ -157,22 +217,28 @@ wss.on('connection', ws => {
       if (r.state !== 'lobby') return send(ws, { t: 'err', msg: 'Το παιχνίδι έχει ήδη ξεκινήσει.' });
       if (r.players.size >= 12) return send(ws, { t: 'err', msg: 'Το δωμάτιο είναι γεμάτο.' });
       room = r; id = Symbol();
-      r.players.set(id, { ws, name, score: 0, gain: 0, ans: null, time: 0 });
+      r.players.set(id, { ws, name, score: 0, gain: 0, ans: null, time: 0, feedback: null, feedbackSeq: 0 });
       push(r);
     } else if (m.t === 'start' && room && !isHost) {
       const first = room.players.keys().next().value;
       if (id !== first || !['lobby', 'end'].includes(room.state)) return;
       const cat = CATEGORIES[room.cat]; room.ms = cat.ms || DEFAULT_MS;
-      room.qs = shuffle(cat.qs).slice(0, cat.rounds || ROUNDS);
-      room.q = -1; room.players.forEach(p => { p.score = 0; p.gain = 0; });
-      nextQuestion(room);
+      room.gameType = cat.type || 'quiz';
+      room.qs = cat.qs ? shuffle(cat.qs).slice(0, cat.rounds || ROUNDS) : [];
+      room.words = cat.words ? shuffle(cat.words).slice(0, cat.rounds || 8) : [];
+      room.q = -1; room.players.forEach(p => { p.score = 0; p.gain = 0; p.feedback = null; });
+      if (room.gameType === 'hangman') nextHangmanWord(room); else nextQuestion(room);
     } else if (m.t === 'cat' && room && !isHost) {
       const first = room.players.keys().next().value;
       if (id === first && ['lobby', 'end'].includes(room.state) && CATEGORIES[m.id]) { room.cat = m.id; push(room); }
+    } else if (m.t === 'guess-letter' && room && !isHost) {
+      guessHangman(room, id, m.letter);
     } else if (m.t === 'answer' && room && !isHost && room.state === 'question') {
       const p = room.players.get(id);
       if (!p || p.ans !== null || ![0, 1, 2, 3].includes(m.i)) return;
       p.ans = m.i; p.time = room.ms - (room.deadline - Date.now());
+      p.feedbackSeq = (p.feedbackSeq || 0) + 1;
+      p.feedback = { id: p.feedbackSeq, ok: p.ans === room.qs[room.q].ok };
       if ([...room.players.values()].every(x => x.ans !== null)) reveal(room); else push(room);
     }
   });

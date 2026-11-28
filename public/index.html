@@ -33,6 +33,11 @@ input{width:100%;max-width:340px;margin:6px;background:var(--panel);color:var(--
 .opt.kid{background:#fff;color:#14213d;border:8px solid;font-size:clamp(3rem,12vw,5.5rem);line-height:1.1;min-height:120px}
 .opt.kid.o0{border-color:var(--pink)}.opt.kid.o1{border-color:var(--sky)}.opt.kid.o2{border-color:var(--sun)}.opt.kid.o3{border-color:var(--mint)}
 .cat{background:var(--panel);color:var(--ink)}.cat.on{background:var(--sun);color:#14213d}
+.word{font-size:clamp(2.4rem,9vw,5rem);letter-spacing:.22em;font-weight:900;margin:24px 0;color:var(--sun)}
+.letters{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin:18px auto;max-width:760px}
+.letters button{margin:0;padding:.65em .15em;min-width:0;font-size:clamp(1rem,3vw,1.5rem);background:var(--sky);color:#14213d}
+.letters button:disabled{opacity:.25;cursor:default}
+.hangman-status{font-size:1.25rem;color:var(--mut)}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none!important}}
 </style>
 </head>
@@ -42,7 +47,7 @@ input{width:100%;max-width:340px;margin:6px;background:var(--panel);color:var(--
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SHAPES = ['▲', '◆', '●', '■'];
-let ws, role, spoken = null, voiceOn = true, actx = null, soundedFor = null;
+let ws, role, spoken = null, voiceOn = true, actx = null, soundedFor = null, lastFeedbackId = 0;
 // Ήχοι σωστής/λάθος απάντησης, φτιαγμένοι με Web Audio (χωρίς αρχεία ήχου)
 function unlockAudio() {
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {}
@@ -143,6 +148,14 @@ function host(m) {
       <div class="chips">${m.players.map(p => `<span class="chip">${esc(p.name)}</span>`).join('') || '<p>Περιμένουμε παίκτες…</p>'}</div>
       ${m.players.length ? '<p>Ο πρώτος παίκτης πατάει «Ξεκινάμε» στο κινητό του.</p>' : ''}`;
     bindVoice();
+  } else if (m.state === 'hangman' || m.state === 'hangman-reveal') {
+    const done = m.state === 'hangman-reveal';
+    app.innerHTML = `<p>Κρεμάλα · Λέξη ${m.n} από ${m.total}</p>
+      <h2>${done ? (m.hangman.solved ? '🎉 Βρέθηκε!' : 'Η λέξη ήταν:') : 'Βρείτε τη λέξη!'}</h2>
+      <div class="word">${(done ? m.hangman.answer.split('') : m.hangman.mask).join(' ')}</div>
+      <p class="hangman-status">Λάθη: ${m.hangman.wrong} / ${m.hangman.maxWrong}</p>
+      ${done ? board(m.players, 12) : `<p>Γράμματα που δοκιμάστηκαν: ${m.hangman.guessed.join(' · ') || '—'}</p>`}`;
+    if (!done) bar(m.ms, m.dur);
   } else if (m.state === 'question' || m.state === 'reveal') {
     const rv = m.state === 'reveal', answered = m.players.filter(p => p.answered).length;
     app.innerHTML = `<p>Ερώτηση ${m.n} από ${m.total}</p><h2>${esc(m.q.text)}</h2>${picHtml(m.q)}
@@ -163,12 +176,27 @@ function bindStart() {
 }
 
 function player(m) {
+  if (m.feedback && m.feedback.id !== lastFeedbackId) { lastFeedbackId = m.feedback.id; playSound(m.feedback.ok); }
   if (m.state === 'lobby' || m.state === 'end') soundedFor = null;
   if (m.state === 'lobby') {
     app.innerHTML = `<h2>Γεια σου, ${esc(m.name)}!</h2>` + (m.leader
       ? '<p>Είσαι ο αρχηγός. Διάλεξε κατηγορία και ξεκίνα όταν μπουν όλοι.</p>' + cats(m) + '<button id="s">Ξεκινάμε</button>'
       : `<p>Κατηγορία: ${esc(catName(m))}. Περιμένουμε τον αρχηγό να ξεκινήσει…</p>`);
     bindStart();
+  } else if (m.state === 'hangman') {
+    const alphabet = 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ'.split('');
+    app.innerHTML = `<p>Κρεμάλα · Λέξη ${m.n} από ${m.total}</p>
+      <div class="word">${m.hangman.mask.join(' ')}</div>
+      <p class="hangman-status">Λάθη: ${m.hangman.wrong} / ${m.hangman.maxWrong}</p>
+      <p>Διάλεξε ένα γράμμα:</p>
+      <div class="letters">${alphabet.map(ch => `<button data-letter="${ch}" ${m.hangman.guessed.includes(ch) ? 'disabled' : ''}>${ch}</button>`).join('')}</div>
+      <p>Σκορ: ${m.score} · Θέση: ${m.rank}</p>`;
+    app.querySelectorAll('.letters button:not(:disabled)').forEach(b => b.onclick = () => { unlockAudio(); send({ t: 'guess-letter', letter: b.dataset.letter }); });
+  } else if (m.state === 'hangman-reveal') {
+    app.innerHTML = `<div class="big">${m.hangman.solved ? '🎉' : '🤔'}</div>
+      <h2>${m.hangman.solved ? 'Μπράβο! Βρέθηκε η λέξη!' : 'Η λέξη ήταν:'}</h2>
+      <div class="word">${m.hangman.answer.split('').join(' ')}</div>
+      <p>Σκορ: ${m.score} · Θέση: ${m.rank}</p>`;
   } else if (m.state === 'question') {
     if (m.answered) { app.innerHTML = m.kids ? '<div class="big">👍</div>' : '<h2>Απάντησες!</h2><p>Περιμένουμε τους υπόλοιπους…</p>'; return; }
     app.innerHTML = `<p>Ερώτηση ${m.n} από ${m.total}</p><button id="say" class="say">🔊</button>${picHtml(m.q)}<div class="bar"><i id="bar"></i></div>
@@ -177,7 +205,6 @@ function player(m) {
     const say = document.getElementById('say'); if (say) say.onclick = () => speak(m.q.text);
     app.querySelectorAll('.opt').forEach(b => b.onclick = () => { unlockAudio(); send({ t: 'answer', i: +b.dataset.i }); });
   } else if (m.state === 'reveal') {
-    if (soundedFor !== m.n) { soundedFor = m.n; playSound(m.ok); }
     app.innerHTML = m.kids ? `<div class="big">${m.ok ? '🎉' : '🤔'}</div><p>⭐ ${m.score}</p>` : `<div class="big">${m.ok ? '✓' : '✗'}</div><h2>${m.ok ? 'Σωστά! +' + m.gain : 'Λάθος'}</h2><p>Σκορ: ${m.score} · Θέση: ${m.rank}</p>`;
   } else {
     app.innerHTML = `<h1>Τέλος!</h1><h2>Τερμάτισες στη θέση ${m.rank}</h2><p>Σκορ: ${m.score}</p>` + (m.leader ? cats(m) + '<button id="s">Νέο παιχνίδι</button>' : '');
