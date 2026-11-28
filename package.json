@@ -1,0 +1,8 @@
+{
+  "name": "party-quiz",
+  "version": "1.0.0",
+  "description": "Απλό παιχνίδι κουίζ παρέας: η τηλεόραση ως οθόνη, τα κινητά ως χειριστήρια",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" }
+}
