@@ -136,7 +136,7 @@ function bar(ms, dur) {
 }
 
 function board(players, n) {
-  return players.slice(0, n).map((p, i) => `<div class="row"><span>${i + 1}. ${esc(p.name)}</span><span>${p.score}${p.gain ? ` (+${p.gain})` : ''}</span></div>`).join('');
+  return players.slice(0, n).map((p, i) => `<div class="row"><span>${i + 1}. ${p.animal || '🐾'} ${esc(p.name)}</span><span>${p.score}${p.gain ? ` (+${p.gain})` : ''}</span></div>`).join('');
 }
 
 function host(m) {
@@ -145,7 +145,7 @@ function host(m) {
     app.innerHTML = `<p>Οι παίκτες ανοίγουν στο κινητό τους τη διεύθυνση <b>${esc(location.host)}</b>, επιλέγουν «Κινητό» και γράφουν τον κωδικό. Άλλες τηλεοράσεις επιλέγουν «Σύνδεση τηλεόρασης».</p>
       <div class="code">${esc(m.code)}</div>
       <p>Κατηγορία: <b>${esc(catName(m))}</b></p><p>Συνδεδεμένες τηλεοράσεις: ${m.displays || 1}</p><button id="v">${voiceOn ? '🔊 Φωνή: ναι' : '🔇 Φωνή: όχι'}</button>
-      <div class="chips">${m.players.map(p => `<span class="chip">${esc(p.name)}</span>`).join('') || '<p>Περιμένουμε παίκτες…</p>'}</div>
+      <div class="chips">${m.players.map(p => `<span class="chip">${p.animal || '🐾'} ${esc(p.name)}</span>`).join('') || '<p>Περιμένουμε παίκτες…</p>'}</div>
       ${m.players.length ? '<p>Ο πρώτος παίκτης πατάει «Ξεκινάμε» στο κινητό του.</p>' : ''}`;
     bindVoice();
   } else if (m.state === 'hangman' || m.state === 'hangman-reveal') {
@@ -179,7 +179,7 @@ function player(m) {
   if (m.feedback && m.feedback.id !== lastFeedbackId) { lastFeedbackId = m.feedback.id; playSound(m.feedback.ok); }
   if (m.state === 'lobby' || m.state === 'end') soundedFor = null;
   if (m.state === 'lobby') {
-    app.innerHTML = `<h2>Γεια σου, ${esc(m.name)}!</h2>` + (m.leader
+    app.innerHTML = `<h2>Γεια σου, ${m.animal || '🐾'} ${esc(m.name)}!</h2>` + (m.leader
       ? '<p>Είσαι ο αρχηγός. Διάλεξε κατηγορία και ξεκίνα όταν μπουν όλοι.</p>' + cats(m) + '<button id="s">Ξεκινάμε</button>'
       : `<p>Κατηγορία: ${esc(catName(m))}. Περιμένουμε τον αρχηγό να ξεκινήσει…</p>`);
     bindStart();
