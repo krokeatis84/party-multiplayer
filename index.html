@@ -39,6 +39,11 @@ input{width:100%;max-width:340px;margin:6px;background:var(--panel);color:var(--
 .letters button:disabled{opacity:.25;cursor:default}
 .hangman-status{font-size:1.25rem;color:var(--mut)}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none!important}}
+
+.history-section{margin-top:16px;padding:12px;border:1px solid var(--line,rgba(128,128,128,.25));border-radius:14px}
+.history-section h3{margin:0 0 6px;font-size:1.05rem}
+.history-section .muted{margin:0 0 10px;opacity:.75;font-size:.9rem}
+.history-section .cat{margin:4px}
 </style>
 </head>
 <body>
@@ -169,7 +174,13 @@ function host(m) {
 }
 
 const catName = m => (m.cats.find(c => c.id === m.cat) || {}).name || '';
-const cats = m => `<div>${m.cats.map(c => `<button class="cat${c.id === m.cat ? ' on' : ''}" data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`;
+const cats = m => {
+  const history = m.cats.filter(c => c.id.startsWith('hist_'));
+  const other = m.cats.filter(c => !c.id.startsWith('hist_'));
+  return `<div>${other.map(c => `<button class="cat${c.id === m.cat ? ' on' : ''}" data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>
+    <section class="history-section"><h3>📜 Ιστορία Δ΄ Δημοτικού — Στα Αρχαία Χρόνια</h3>
+    <p class="muted">Επίλεξε κεφάλαιο (1–20)</p><div>${history.map(c => `<button class="cat${c.id === m.cat ? ' on' : ''}" data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div></section>`;
+};
 function bindStart() {
   const s = document.getElementById('s'); if (s) s.onclick = () => send({ t: 'start' });
   app.querySelectorAll('.cat').forEach(b => b.onclick = () => send({ t: 'cat', id: b.dataset.cat }));
