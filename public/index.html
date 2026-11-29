@@ -43,7 +43,7 @@ input{width:100%;max-width:340px;margin:6px;background:var(--panel);color:var(--
 .history-section{margin-top:16px;padding:12px;border:1px solid var(--line,rgba(128,128,128,.25));border-radius:14px}
 .history-section h3{margin:0 0 6px;font-size:1.05rem}
 .history-section .muted{margin:0 0 10px;opacity:.75;font-size:.9rem}
-.history-section .cat{margin:4px;touch-action:manipulation;position:relative;z-index:1}
+.history-section .cat{margin:4px;touch-action:manipulation;position:relative;z-index:1}.history-chapters{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}.history-chapters .history-cat{white-space:normal;max-width:100%;}.history-chapters .history-cat.on{background:#ffd23f;color:#14213d;outline:3px solid rgba(255,210,63,.35);transform:translateY(-1px)}
 </style>
 </head>
 <body>
@@ -173,29 +173,46 @@ function host(m) {
   }
 }
 
+const HISTORY_CHAPTERS = [{"id": "hist_01", "name": "Κεφ. 1: Η κάθοδος των Δωριέων"}, {"id": "hist_02", "name": "Κεφ. 2: Οι Έλληνες δημιουργούν αποικίες"}, {"id": "hist_03", "name": "Κεφ. 3: Η ποίηση και η θρησκεία των Ελλήνων"}, {"id": "hist_04", "name": "Κεφ. 4: Η τέχνη και η γραφή"}, {"id": "hist_05", "name": "Κεφ. 5: Νέες αποικίες των Ελλήνων"}, {"id": "hist_06", "name": "Κεφ. 6: Τα Πολιτεύματα στην αρχαϊκή Ελλάδα"}, {"id": "hist_07", "name": "Κεφ. 7: Οι δεσμοί που ένωναν τους Έλληνες"}, {"id": "hist_08", "name": "Κεφ. 8: Η τέχνη της αρχαϊκής εποχής"}, {"id": "hist_09", "name": "Κεφ. 9: Τα γράμματα"}, {"id": "hist_10", "name": "Κεφ. 10: Σπάρτη: Η κοινωνία και το πολίτευμα"}, {"id": "hist_11", "name": "Κεφ. 11: Σπάρτη: Η ζωή στην Πόλη"}, {"id": "hist_12", "name": "Κεφ. 12: Το παλιό πολίτευμα της Αθήνας"}, {"id": "hist_13", "name": "Κεφ. 13: Οι νόμοι του Σόλωνα. Ο Πεισίστρατος γίνεται τύραννος"}, {"id": "hist_14", "name": "Κεφ. 14: Ο Κλεισθένης θεμελιώνει τη δημοκρατία"}, {"id": "hist_15", "name": "Κεφ. 15: Το περσικό κράτος και οι Έλληνες της Μ. Ασίας"}, {"id": "hist_16", "name": "Κεφ. 16: Ο περσικός κίνδυνος"}, {"id": "hist_17", "name": "Κεφ. 17: Η μάχη των Θερμοπυλών"}, {"id": "hist_18", "name": "Κεφ. 18: Η ναυμαχία της Σαλαμίνας"}, {"id": "hist_19", "name": "Κεφ. 19: Η μάχη των Πλαταιών και η ναυμαχία της Μυκάλης"}, {"id": "hist_20", "name": "Κεφ. 20: Η Αθήνα γίνεται η πιο ισχυρή πόλη"}];
 const catName = m => (m.cats.find(c => c.id === m.cat) || {}).name || '';
 const cats = m => {
-  const history = m.cats.filter(c => c.id.startsWith('hist_'));
   const other = m.cats.filter(c => !c.id.startsWith('hist_'));
+  // Always render the 20 chapter choices, even if an older server omits them
+  // from its lobby payload. The server still validates the selected category.
+  const available = new Map(m.cats.map(c => [c.id, c.name]));
+  const historyButtons = HISTORY_CHAPTERS.map(c => {
+    const name = available.get(c.id) || c.name;
+    return `<button type="button" class="cat history-cat${c.id === m.cat ? ' on' : ''}" data-cat="${esc(c.id)}">${esc(name)}</button>`;
+  }).join('');
   return `<div>${other.map(c => `<button type="button" class="cat${c.id === m.cat ? ' on' : ''}" data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>
     <section class="history-section"><h3>📜 Ιστορία Δ΄ Δημοτικού — Στα Αρχαία Χρόνια</h3>
-    <p class="muted">Επίλεξε κεφάλαιο (1–20)</p><div>${history.map(c => `<button type="button" class="cat${c.id === m.cat ? ' on' : ''}" data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div></section>`;
+    <p class="muted">Επίλεξε κεφάλαιο (1–20)</p><div class="history-chapters">${historyButtons}</div></section>`;
 };
+// One persistent capture-phase handler: survives app.innerHTML redraws and
+// receives taps even when nested button contents are touched on mobile.
+document.addEventListener('click', e => {
+  const target = e.target;
+  const categoryButton = target && target.closest ? target.closest('button[data-cat]') : null;
+  if (categoryButton && app.contains(categoryButton)) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      send({ t: 'cat', id: categoryButton.getAttribute('data-cat') });
+    } else {
+      fail('Η σύνδεση δεν είναι ενεργή. Κάνε ανανέωση και ξαναμπές στο δωμάτιο.');
+    }
+    return;
+  }
+  const startButton = target && target.closest ? target.closest('#s') : null;
+  if (startButton && app.contains(startButton)) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (ws && ws.readyState === WebSocket.OPEN) send({ t: 'start' });
+  }
+}, true);
+
 function bindStart() {
-  // Delegated click handling is more reliable for the long chapter list on touch screens.
-  app.onclick = e => {
-    const categoryButton = e.target.closest && e.target.closest('button[data-cat]');
-    if (categoryButton && app.contains(categoryButton)) {
-      e.preventDefault();
-      send({ t: 'cat', id: categoryButton.dataset.cat });
-      return;
-    }
-    const startButton = e.target.closest && e.target.closest('#s');
-    if (startButton && app.contains(startButton)) {
-      e.preventDefault();
-      send({ t: 'start' });
-    }
-  };
+  // The persistent document listener above handles category and start taps.
 }
 
 function player(m) {
