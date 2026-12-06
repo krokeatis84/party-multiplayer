@@ -44,6 +44,12 @@ input{width:100%;max-width:340px;margin:6px;background:var(--panel);color:var(--
 .history-section h3{margin:0 0 6px;font-size:1.05rem}
 .history-section .muted{margin:0 0 10px;opacity:.75;font-size:.9rem}
 .history-section .cat{margin:4px;touch-action:manipulation;position:relative;z-index:1}.history-chapters{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}.history-chapters .history-cat{white-space:normal;max-width:100%;}.history-chapters .history-cat.on{background:#ffd23f;color:#14213d;outline:3px solid rgba(255,210,63,.35);transform:translateY(-1px)}
+
+.history-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--panel);color:var(--ink);border:2px solid rgba(255,255,255,.16);text-align:left;font-size:clamp(1rem,2.4vw,1.35rem);margin:0;padding:14px 16px}
+.history-arrow{font-size:1.5rem;color:var(--sun)}
+.history-chapters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin-top:12px}
+.history-chapters[hidden]{display:none}
+.history-chapters .history-cat{margin:0;min-height:64px;border:2px solid rgba(255,255,255,.13);border-radius:14px;text-align:left;padding:12px;font-size:clamp(.9rem,1.8vw,1.05rem);line-height:1.3}
 </style>
 </head>
 <body>
@@ -185,13 +191,29 @@ const cats = m => {
     return `<button type="button" class="cat history-cat${c.id === m.cat ? ' on' : ''}" data-cat="${esc(c.id)}">${esc(name)}</button>`;
   }).join('');
   return `<div>${other.map(c => `<button type="button" class="cat${c.id === m.cat ? ' on' : ''}" data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>
-    <section class="history-section"><h3>📜 Ιστορία Δ΄ Δημοτικού — Στα Αρχαία Χρόνια</h3>
-    <p class="muted">Επίλεξε κεφάλαιο (1–20)</p><div class="history-chapters">${historyButtons}</div></section>`;
+    <section class="history-section">
+      <button type="button" class="history-toggle" id="history-toggle" aria-expanded="false" aria-controls="history-chapters">
+        <span>📜 Ιστορία Δ΄ Δημοτικού — Στα Αρχαία Χρόνια</span><span class="history-arrow">＋</span>
+      </button>
+      <p class="muted">Πάτησε για να ανοίξουν τα 20 κεφάλαια</p>
+      <div class="history-chapters" id="history-chapters" hidden>${historyButtons}</div>
+    </section>`;
 };
 // One persistent capture-phase handler: survives app.innerHTML redraws and
 // receives taps even when nested button contents are touched on mobile.
 document.addEventListener('click', e => {
   const target = e.target;
+  const historyToggle = target && target.closest ? target.closest('#history-toggle') : null;
+  if (historyToggle && app.contains(historyToggle)) {
+    e.preventDefault();
+    const panel = document.getElementById('history-chapters');
+    const opening = panel.hidden;
+    panel.hidden = !opening;
+    historyToggle.setAttribute('aria-expanded', String(opening));
+    const arrow = historyToggle.querySelector('.history-arrow');
+    if (arrow) arrow.textContent = opening ? '−' : '＋';
+    return;
+  }
   const categoryButton = target && target.closest ? target.closest('button[data-cat]') : null;
   if (categoryButton && app.contains(categoryButton)) {
     e.preventDefault();
